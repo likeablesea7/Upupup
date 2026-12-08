@@ -227,7 +227,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private companion object {
-        const val RELEASES_URL = "https://github.com/Purgator/Upupup/releases"
+        const val RELEASES_URL = "https://github.com/likeablesea7/Upupup/releases"
         const val DEFAULT_PRE_ALARM_MINUTES = 10
     }
 }

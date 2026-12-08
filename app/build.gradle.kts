@@ -10,12 +10,18 @@ android {
     // 36 for the Android 16 Live Updates APIs (promoted ongoing notifications).
     compileSdk = 36
 
+    // CI passes -PciBuildNumber=<GitHub run number>, so every pushed build gets a higher
+    // versionCode and a "1.19.N" versionName that Android and the updaters accept as newer.
+    val ciBuildNumber = (findProperty("ciBuildNumber") as String?)?.toIntOrNull()
+
     defaultConfig {
-        applicationId = "fr.arichard.upupup"
+        // Own application id: this fork installs next to the original Upupup and is signed
+        // with its own key.
+        applicationId = "fr.arichard.upupup.custom"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "1.19"
+        versionCode = 20 + (ciBuildNumber ?: 0)
+        versionName = "1.19" + (ciBuildNumber?.let { ".$it" } ?: "")
     }
 
     // Optional release signing: reads keystore.properties at the repo root when present.

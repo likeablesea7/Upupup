@@ -21,7 +21,7 @@ import java.net.URL
  * Two channels: by default only releases promoted to stable are offered; with the beta
  * opt-in ([Prefs.betaUpdates]) every release is, including GitHub pre-releases.
  *
- * Once a day (throttled, triggered on app open) it fetches the latest-release metadata;
+ * At most every 15 minutes (throttled, triggered on app open) it fetches the latest-release metadata;
  * when a newer version exists it downloads the APK in the background (unmetered networks
  * only) and posts a notification whose tap opens the system installer. Android verifies
  * the APK is signed with the same key before installing, so a tampered file can never
@@ -30,7 +30,7 @@ import java.net.URL
 object UpdateManager {
 
     private const val TAG = "UpdateManager"
-    private const val RELEASES_URL = "https://api.github.com/repos/Purgator/Upupup/releases"
+    private const val RELEASES_URL = "https://api.github.com/repos/likeablesea7/Upupup/releases"
 
     /** Stable channel: GitHub's "latest" never points at a pre-release or a draft. */
     private const val STABLE_URL = "$RELEASES_URL/latest"
@@ -39,7 +39,8 @@ object UpdateManager {
     private const val BETA_URL = "$RELEASES_URL?per_page=20"
     private const val ASSET_NAME = "Upupup.apk"
     private const val MAX_APK_BYTES = 50L * 1024 * 1024
-    private const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+    // Short on this fork so a freshly pushed test build is found as soon as the app opens.
+    private const val CHECK_INTERVAL_MS = 15L * 60 * 1000
     private const val CHANNEL_ID = "updates"
     private const val NOTIFICATION_ID = 2
 
@@ -58,7 +59,7 @@ object UpdateManager {
      *
      * - An already-downloaded update is re-surfaced on every call (local, no network), so
      *   a missed/swiped notification always comes back next time the app is opened.
-     * - The GitHub fetch is throttled to once per 24h, EXCEPT while an update is "deferred"
+     * - The GitHub fetch is throttled to once per 15 minutes, EXCEPT while an update is "deferred"
      *   (found but not yet downloaded because we were on mobile data): then any call with
      *   an unmetered network downloads it right away, instead of waiting out the day.
      *

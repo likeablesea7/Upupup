@@ -5,6 +5,30 @@ Compose/DI/Room) inspired by Alarmy: a guaranteed ring plus "wake-up missions" y
 complete to stop the alarm. Owner: Aymeric (@Purgator), personal project, French user —
 every user-facing string exists in EN (`values/strings.xml`) and FR (`values-fr/`).
 
+## This is a personal fork (read first)
+
+This checkout is **likeablesea7/Upupup**, a fork of Purgator/Upupup (`origin` = the fork,
+`upstream` = Purgator). The fork's owner asks for features in chat; the loop is:
+
+1. Implement the change on `main`, commit (gitmoji), `git push origin main`.
+2. `.github/workflows/release.yml` runs tests, builds a signed release APK and publishes
+   GitHub release `v1.19.<run number>` with the asset `Upupup.apk`, marked **latest**.
+3. The owner's phone picks it up (Obtainium, or the in-app updater) and they test it.
+
+- After pushing, follow the run with `gh run watch` (or `gh run list --limit 1`) and report
+  whether the release was published; if the build fails, fix it and push again.
+- **Never** create releases by hand, bump `versionCode`/`versionName`, or touch
+  Purgator/Upupup (no pushes, PRs or releases there). The upstream "Release steps" and
+  "Promote to stable" sections below do not apply to this fork; per-version release-note
+  entries are optional here.
+- Application id is `fr.arichard.upupup.custom` (Kotlin package/namespace unchanged),
+  app name "Upupup Custom", own signing key (repo secrets `KEYSTORE_BASE64`,
+  `KEYSTORE_PASSWORD`, `KEY_ALIAS`; local gitignored copy + backup outside the repo).
+- This PC has JDK 17 but no Android SDK: CI is the build/test gate. Do not install the
+  SDK unless asked.
+- Pulling upstream fixes: `git fetch upstream && git merge upstream/main`, keeping the
+  fork's application id, updater URL and versioning.
+
 ## Non-negotiable invariants
 
 1. **The alarm must always ring.** Alarms register via `AlarmManager.setAlarmClock()`
@@ -16,8 +40,9 @@ every user-facing string exists in EN (`values/strings.xml`) and FR (`values-fr/
    count). Steps rejects shake-spikes via a parallel accelerometer watch. If a mission's
    sensor/permission is missing at ring time, fall back to shake — never to "just stop".
 3. **Auto-update contract.** `UpdateManager` polls
-   `api.github.com/repos/Purgator/Upupup/releases/latest` and matches the asset named
-   exactly **`Upupup.apk`** on a tag named **`vX.Y`**. Release process must keep both.
+   `api.github.com/repos/likeablesea7/Upupup/releases/latest` (on this fork, at most every
+   15 min on app open) and matches the asset named exactly **`Upupup.apk`** on a tag named
+   **`vX.Y`** (the fork's CI uses `vX.Y.N`). Release process must keep both.
    Two channels: by default the app only sees the release GitHub marks **latest** (never
    a pre-release); with the "Early versions" opt-in (`Prefs.betaUpdates`, off by default)
    it reads the release list and takes the highest version, pre-releases included.
