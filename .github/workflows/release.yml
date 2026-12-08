@@ -62,6 +62,6 @@ jobs:
           printf '%s\n\nCommit: %s\n' "${COMMIT_MSG:-Manual build}" "$GITHUB_SHA" > notes.md
           gh release create "$TAG" Upupup.apk \
             --target "$GITHUB_SHA" \
-            --title "Upupup Custom $VERSION_NAME" \
+            --title "Sleep $VERSION_NAME" \
             --notes-file notes.md \
             --latest

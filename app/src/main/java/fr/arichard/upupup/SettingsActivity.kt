@@ -92,7 +92,7 @@ class SettingsActivity : AppCompatActivity() {
             listOf(
                 MenuAction(getString(R.string.release_notes_title)) { showAllReleaseNotes() },
                 MenuAction(getString(R.string.menu_copy_version)) {
-                    copyToClipboard("Upupup " + UpdateManager.currentVersion(this))
+                    copyToClipboard("Sleep " + UpdateManager.currentVersion(this))
                 },
                 MenuAction(getString(R.string.menu_open_releases)) {
                     runCatching {

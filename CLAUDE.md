@@ -22,7 +22,7 @@ This checkout is **likeablesea7/Upupup**, a fork of Purgator/Upupup (`origin` = 
   "Promote to stable" sections below do not apply to this fork; per-version release-note
   entries are optional here.
 - Application id is `fr.arichard.upupup.custom` (Kotlin package/namespace unchanged),
-  app name "Upupup Custom", own signing key (repo secrets `KEYSTORE_BASE64`,
+  app name "Sleep" (custom launcher icon from `app/src/main/ic_launcher-playstore.png`), own signing key (repo secrets `KEYSTORE_BASE64`,
   `KEYSTORE_PASSWORD`, `KEY_ALIAS`; local gitignored copy + backup outside the repo).
 - This PC has JDK 17 but no Android SDK: CI is the build/test gate. Do not install the
   SDK unless asked.

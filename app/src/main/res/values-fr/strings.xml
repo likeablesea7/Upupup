@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Upupup Custom</string>
+    <string name="app_name">Sleep</string>
 
     <string name="tab_alarms">Alarmes</string>
     <string name="tab_timer">Minuteur</string>
@@ -168,7 +168,7 @@
     <string name="upcoming_text">Sonne dans %1$d min · %2$s</string>
     <string name="stopwatch_notification_title">Chronomètre en cours</string>
 
-    <string name="exact_alarm_needed">Upupup a besoin de l\'autorisation « Alarmes et rappels » pour sonner à l\'heure exacte.</string>
+    <string name="exact_alarm_needed">Sleep a besoin de l\'autorisation « Alarmes et rappels » pour sonner à l\'heure exacte.</string>
     <string name="grant">Autoriser</string>
     <string name="fullscreen_needed">Autorisez l\'affichage plein écran pour que l\'alarme puisse réveiller l\'écran.</string>
     <string name="overlay_needed">Autorisez « Superposition aux autres applis » pour que l\'écran d\'alarme apparaisse instantanément quand elle sonne — même téléphone verrouillé.</string>
@@ -192,7 +192,7 @@
     <string name="downloading">Téléchargement…</string>
     <string name="install_now">Installer la mise à jour</string>
     <string name="update_downloaded">Mise à jour v%1$s téléchargée et prête</string>
-    <string name="install_permission_needed">Autorisez Upupup à installer des mises à jour, puis réessayez.</string>
+    <string name="install_permission_needed">Autorisez Sleep à installer des mises à jour, puis réessayez.</string>
     <string name="up_to_date">À jour (v%1$s)</string>
     <string name="update_ready_title">Mise à jour v%1$s prête</string>
     <string name="update_ready_text">Appuyez pour installer</string>
@@ -200,7 +200,7 @@
     <string name="update_error">Échec de la mise à jour : %1$s</string>
     <string name="update_channel">Mises à jour</string>
     <string name="version_info">Version %1$s</string>
-    <string name="release_notes_title">Quoi de neuf dans Upupup ?</string>
+    <string name="release_notes_title">Quoi de neuf dans Sleep ?</string>
     <string name="show_release_notes_setting">Afficher les nouveautés après les mises à jour</string>
     <string name="show_release_notes_setting_summary">Un bref résumé présente les changements, y compris ceux des versions ignorées</string>
     <string name="show_release_notes_next_time">Afficher les nouveautés après les prochaines mises à jour</string>
