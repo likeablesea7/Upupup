@@ -57,7 +57,9 @@ class AlarmService : Service() {
                     stopSelf(startId)
                 } else {
                     getSystemService(NotificationManager::class.java)
-                        .notify(NOTIFICATION_ID, buildNotification(alarm, currentIsTimer))
+                        .notify(
+                            NOTIFICATION_ID, buildNotification(alarm, currentIsTimer, screenShown)
+                        )
                 }
                 return START_NOT_STICKY
             }
@@ -67,6 +69,10 @@ class AlarmService : Service() {
             }
             ACTION_MISSION_LEFT -> {
                 onMissionLeft(intent.getLongExtra(EXTRA_MISSION_ALARM_ID, -1), startId)
+                return START_NOT_STICKY
+            }
+            ACTION_RING_SCREEN -> {
+                onRingScreenVisible(intent.getBooleanExtra(EXTRA_VISIBLE, false), startId)
                 return START_NOT_STICKY
             }
         }
@@ -85,9 +91,11 @@ class AlarmService : Service() {
         if (current != null) stopRinging() // a second alarm fired while one was ringing
 
         current = alarm
+        screenShown = false
         currentIsTimer = isTimer
         missionQuiet = if (!isTimer && alarm.mission != Mission.NONE && Prefs(this).missionQuiet) {
-            MissionQuiet()
+            // One fixed lease, renewed only by the ring screen's "59 +" button.
+            MissionQuiet(longArrayOf(MissionQuiet.MANUAL_TIMEOUT_MS))
         } else {
             null
         }
@@ -239,6 +247,28 @@ class AlarmService : Service() {
         }
     }
 
+    // ---- Ring screen in front: no heads-up over it ----
+
+    /**
+     * The ring screen is (or stops being) what the user is looking at. While it is, the
+     * ringing notification moves to a silent, low-importance channel so its heads-up does
+     * not cover the top of the screen; it stays the foreground-service notification, so
+     * the ring itself is untouched. Leaving the screen restores the full-screen version.
+     */
+    private fun onRingScreenVisible(visible: Boolean, startId: Int) {
+        val alarm = current ?: run { stopSelf(startId); return }
+        if (visible == screenShown) return
+        screenShown = visible
+        // Screen turned off: repost without re-alerting (no full-screen relaunch loop).
+        val interactive = getSystemService(PowerManager::class.java).isInteractive
+        runCatching {
+            getSystemService(NotificationManager::class.java).notify(
+                NOTIFICATION_ID,
+                buildNotification(alarm, currentIsTimer, visible, alertAgain = interactive)
+            )
+        }.onFailure { Log.w(TAG, "Ringing notification not updated", it) }
+    }
+
     // ---- Mission quiet ----
 
     private fun onMissionActive(alarmId: Long, startId: Int) {
@@ -345,7 +375,12 @@ class AlarmService : Service() {
         }
     }
 
-    private fun buildNotification(alarm: Alarm, isTimer: Boolean): Notification {
+    private fun buildNotification(
+        alarm: Alarm,
+        isTimer: Boolean,
+        ringScreenShown: Boolean = false,
+        alertAgain: Boolean = true,
+    ): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(
@@ -356,6 +391,17 @@ class AlarmService : Service() {
                 setBypassDnd(true)
             }
         )
+        if (ringScreenShown) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID_SHOWN, getString(R.string.alarm_channel_shown),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+        }
         val ringIntent = Intent(this, RingActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val fullScreen = PendingIntent.getActivity(
@@ -366,15 +412,17 @@ class AlarmService : Service() {
             alarm.label.isNotBlank() -> alarm.label
             else -> getString(R.string.app_name)
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(
+            this, if (ringScreenShown) CHANNEL_ID_SHOWN else CHANNEL_ID
+        )
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(title)
             .setContentText(getString(R.string.alarm_notification_text))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
-            .setFullScreenIntent(fullScreen, true)
             .setContentIntent(fullScreen)
+            .setOnlyAlertOnce(!alertAgain)
             .setDeleteIntent(
                 PendingIntent.getBroadcast(
                     this, 2,
@@ -383,12 +431,15 @@ class AlarmService : Service() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
             )
-            .build()
+
+        if (!ringScreenShown) builder.setFullScreenIntent(fullScreen, true)
+        return builder.build()
     }
 
     companion object {
         private const val TAG = "AlarmService"
         private const val CHANNEL_ID = "alarm"
+        private const val CHANNEL_ID_SHOWN = "alarm_shown"
         private const val NOTIFICATION_ID = 1
         const val NOTIFICATION_ID_TIMER = 3
         private const val AUTO_TIMEOUT_MS = 5L * 60 * 1000
@@ -402,6 +453,12 @@ class AlarmService : Service() {
         const val ACTION_MISSION_ACTIVE = "fr.arichard.upupup.action.MISSION_ACTIVE"
         const val ACTION_MISSION_LEFT = "fr.arichard.upupup.action.MISSION_LEFT"
         private const val EXTRA_MISSION_ALARM_ID = "mission_alarm_id"
+        private const val ACTION_RING_SCREEN = "fr.arichard.upupup.action.RING_SCREEN"
+        private const val EXTRA_VISIBLE = "visible"
+
+        /** Whether the ring screen is in front (the notification is then kept quiet). */
+        @Volatile
+        private var screenShown = false
 
         /** The alarm currently ringing, readable by [RingActivity]. */
         @Volatile
@@ -446,6 +503,17 @@ class AlarmService : Service() {
             missionCommand(context, ACTION_MISSION_ACTIVE, alarmId)
         fun missionLeft(context: Context, alarmId: Long) =
             missionCommand(context, ACTION_MISSION_LEFT, alarmId)
+
+        /** Called by [RingActivity] on resume/pause of a real (non-preview) ring. */
+        fun ringScreenVisible(context: Context, visible: Boolean) {
+            if (current == null) return
+            runCatching {
+                context.startService(
+                    Intent(context, AlarmService::class.java).setAction(ACTION_RING_SCREEN)
+                        .putExtra(EXTRA_VISIBLE, visible)
+                )
+            }.onFailure { Log.w(TAG, "Ring screen signal not delivered", it) }
+        }
 
         private fun missionCommand(context: Context, action: String, alarmId: Long) {
             if (current == null) return

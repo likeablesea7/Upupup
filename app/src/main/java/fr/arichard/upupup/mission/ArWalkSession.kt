@@ -1,27 +1,36 @@
 package fr.arichard.upupup.mission
 
 import android.app.Activity
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.os.SystemClock
 import android.view.Surface
+import com.google.ar.core.CameraConfig
+import com.google.ar.core.CameraConfigFilter
 import com.google.ar.core.Config
-import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Frame
-import com.google.ar.core.Plane
+import com.google.ar.core.LightEstimate
 import com.google.ar.core.Session
+import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.FloatBuffer
+import java.util.EnumSet
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 /**
- * ARCore world tracking for the walk mission: shows the camera feed in [view] and feeds
- * every camera position to [tracker]. ARCore needs a GL thread to run, which is why the
- * feed is drawn at all (it also helps the user point the phone at something textured).
+ * ARCore world tracking for the walk mission: feeds every camera position to [tracker].
+ * ARCore needs a GL thread and a camera texture to run, so [view] is a tiny, never-drawn
+ * surface: the camera feed is not shown (cheaper, and the phone is meant to be held
+ * naturally, camera pointing at the floor).
+ *
+ * Low light: the session asks for the 30 fps camera config (longer exposures than 60 fps)
+ * and the smallest GPU texture, and watches ARCore's ambient light estimate. When the scene
+ * is too dark (or ARCore reports insufficient light) the torch is switched on, once, for
+ * the rest of the mission. Without a flash unit [FrameStats.tooDark] tells the UI to ask
+ * for a light.
  *
  * [onFrame] runs on the GL thread at most ~8 times per second with the latest stats.
  */
@@ -32,28 +41,46 @@ class ArWalkSession(
     private val onFrame: (FrameStats) -> Unit,
 ) : GLSurfaceView.Renderer {
 
-    /** Low-level ARCore state for the debug panel. */
+    /** Torch policy, switchable from the debug panel. */
+    enum class TorchMode { AUTO, ON, OFF }
+
+    /** Low-level ARCore state for the UI and the debug panel. */
     data class FrameStats(
+        val tracking: Boolean,
         val trackingState: String,
         val failureReason: String,
         val fps: Float,
         val featurePoints: Int,
-        val planes: Int,
+        val lightIntensity: Float,
+        val flashAvailable: Boolean,
+        val torchOn: Boolean,
+        val tooDark: Boolean,
+        val cameraConfig: String,
     )
 
     private var session: Session? = null
-    private val background = CameraBackground()
+    private var textureId = -1
     private var viewportChanged = false
     private var viewportWidth = 0
     private var viewportHeight = 0
     private var lastStatsAt = 0L
     private var framesSinceStats = 0
     private var featurePoints = 0
-    private var planes = 0
+    private var flashAvailable = false
+    private var torchOn = false
+    private var torchOnAt = 0L
+    private var autoTorchLatched = false
+    private var darkSince = 0L
+    private var lightIntensity = -1f
+    private var cameraConfigLabel = "default"
 
     /** Debug: pretend tracking is lost (feeds "not tracking" to the tracker). */
     @Volatile
     var simulateTrackingLoss = false
+
+    /** Debug: force the torch on/off instead of the automatic low-light policy. */
+    @Volatile
+    var torchMode = TorchMode.AUTO
 
     /**
      * Creates the ARCore session. Throws (with a readable message) when ARCore is missing,
@@ -61,20 +88,43 @@ class ArWalkSession(
      */
     fun create() {
         val newSession = Session(activity)
+        pickCameraConfig(newSession)
         newSession.configure(
             Config(newSession).apply {
                 focusMode = Config.FocusMode.AUTO
                 updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-                planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
-                lightEstimationMode = Config.LightEstimationMode.DISABLED
+                // Planes aren't needed for odometry: skip that work entirely.
+                planeFindingMode = Config.PlaneFindingMode.DISABLED
+                // Ambient intensity is a cheap single number: our darkness sensor.
+                lightEstimationMode = Config.LightEstimationMode.AMBIENT_INTENSITY
+                flashMode = Config.FlashMode.OFF
             }
         )
+        flashAvailable = runCatching {
+            val manager = activity.getSystemService(CameraManager::class.java)
+            manager.getCameraCharacteristics(newSession.cameraConfig.cameraId)
+                .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        }.getOrDefault(false)
         session = newSession
         view.preserveEGLContextOnPause = true
         view.setEGLContextClientVersion(2)
-        view.setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        view.setEGLConfigChooser(8, 8, 8, 8, 0, 0)
         view.setRenderer(this)
         view.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    }
+
+    /** 30 fps (allows longer exposures in the dark) and the smallest GPU texture. */
+    private fun pickCameraConfig(session: Session) {
+        runCatching {
+            val filter = CameraConfigFilter(session)
+                .setTargetFps(EnumSet.of(CameraConfig.TargetFps.TARGET_FPS_30))
+            val best = session.getSupportedCameraConfigs(filter)
+                .minByOrNull { it.textureSize.width * it.textureSize.height }
+                ?: return
+            session.cameraConfig = best
+            cameraConfigLabel = "${best.textureSize.width}x${best.textureSize.height}" +
+                " ${best.fpsRange.lower}-${best.fpsRange.upper}fps"
+        }
     }
 
     /** Throws CameraNotAvailableException if another app holds the camera. */
@@ -98,9 +148,12 @@ class ArWalkSession(
     // ---- GLSurfaceView.Renderer (GL thread) ----
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES20.glClearColor(0f, 0f, 0f, 1f)
-        background.create()
-        runCatching { session?.setCameraTextureName(background.textureId) }
+        GLES20.glClearColor(0f, 0f, 0f, 0f)
+        val textures = IntArray(1)
+        GLES20.glGenTextures(1, textures, 0)
+        textureId = textures[0]
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+        runCatching { session?.setCameraTextureName(textureId) }
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -111,7 +164,7 @@ class ArWalkSession(
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         val s = session ?: return
         if (viewportChanged) {
             @Suppress("DEPRECATION")
@@ -120,35 +173,49 @@ class ArWalkSession(
             viewportChanged = false
         }
         val frame: Frame = try {
-            s.setCameraTextureName(background.textureId)
+            s.setCameraTextureName(textureId)
             s.update()
         } catch (e: Exception) {
             return // camera not ready yet / session paused: try again next frame
         }
-        background.draw(frame)
+        if (frame.timestamp == 0L) return
 
         val camera = frame.camera
         val tracking = camera.trackingState == TrackingState.TRACKING && !simulateTrackingLoss
         val pose = camera.pose
         tracker.onPose(pose.tx(), pose.ty(), pose.tz(), frame.timestamp, tracking)
 
-        framesSinceStats++
         val now = SystemClock.elapsedRealtime()
+        val estimate = frame.lightEstimate
+        if (estimate.state == LightEstimate.State.VALID) lightIntensity = estimate.pixelIntensity
+        val failure = camera.trackingFailureReason
+        val dark = failure == TrackingFailureReason.INSUFFICIENT_LIGHT ||
+            (lightIntensity in 0f..DARK_INTENSITY)
+        darkSince = if (dark) (if (darkSince == 0L) now else darkSince) else 0L
+        val darkLongEnough = darkSince != 0L && now - darkSince >= DARK_CONFIRM_MS
+        if (darkLongEnough) autoTorchLatched = true
+        updateTorch(s)
+
+        framesSinceStats++
         val elapsed = now - lastStatsAt
         if (elapsed >= STATS_INTERVAL_MS) {
             runCatching {
                 frame.acquirePointCloud().use { featurePoints = it.points.remaining() / 4 }
             }
-            planes = s.getAllTrackables(Plane::class.java)
-                .count { it.trackingState == TrackingState.TRACKING && it.subsumedBy == null }
             onFrame(
                 FrameStats(
+                    tracking = tracking,
                     trackingState = if (simulateTrackingLoss) "SIMULATED LOSS"
                     else camera.trackingState.name,
-                    failureReason = camera.trackingFailureReason.name,
+                    failureReason = failure.name,
                     fps = if (lastStatsAt == 0L) 0f else framesSinceStats * 1000f / elapsed,
                     featurePoints = featurePoints,
-                    planes = planes,
+                    lightIntensity = lightIntensity,
+                    flashAvailable = flashAvailable,
+                    torchOn = torchOn,
+                    // Still dark and the torch is missing or not enough: ask for a light.
+                    tooDark = darkLongEnough && (!torchOn || now - torchOnAt > TORCH_SETTLE_MS),
+                    cameraConfig = cameraConfigLabel,
                 )
             )
             framesSinceStats = 0
@@ -156,99 +223,31 @@ class ArWalkSession(
         }
     }
 
-    /** Draws the camera image full-screen (external OES texture filled by ARCore). */
-    private class CameraBackground {
-        var textureId = -1
-            private set
-        private var program = 0
-        private var positionAttrib = 0
-        private var texCoordAttrib = 0
-        private val quadCoords: FloatBuffer = floatBuffer(
-            floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
-        )
-        private val quadTexCoords: FloatBuffer = floatBuffer(FloatArray(8))
-
-        fun create() {
-            val textures = IntArray(1)
-            GLES20.glGenTextures(1, textures, 0)
-            textureId = textures[0]
-            val target = GLES11Ext.GL_TEXTURE_EXTERNAL_OES
-            GLES20.glBindTexture(target, textureId)
-            GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-
-            program = GLES20.glCreateProgram()
-            GLES20.glAttachShader(program, shader(GLES20.GL_VERTEX_SHADER, VERTEX))
-            GLES20.glAttachShader(program, shader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT))
-            GLES20.glLinkProgram(program)
-            positionAttrib = GLES20.glGetAttribLocation(program, "a_Position")
-            texCoordAttrib = GLES20.glGetAttribLocation(program, "a_TexCoord")
+    /** Applies the torch policy; reconfigures the running session only on a change. */
+    private fun updateTorch(s: Session) {
+        val wanted = flashAvailable && when (torchMode) {
+            TorchMode.ON -> true
+            TorchMode.OFF -> false
+            TorchMode.AUTO -> autoTorchLatched
         }
-
-        fun draw(frame: Frame) {
-            if (frame.hasDisplayGeometryChanged()) {
-                quadCoords.position(0)
-                quadTexCoords.position(0)
-                frame.transformCoordinates2d(
-                    Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, quadCoords,
-                    Coordinates2d.TEXTURE_NORMALIZED, quadTexCoords
-                )
-            }
-            if (frame.timestamp == 0L) return
-            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
-            GLES20.glDepthMask(false)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
-            GLES20.glUseProgram(program)
-            quadCoords.position(0)
-            quadTexCoords.position(0)
-            GLES20.glVertexAttribPointer(positionAttrib, 2, GLES20.GL_FLOAT, false, 0, quadCoords)
-            GLES20.glVertexAttribPointer(texCoordAttrib, 2, GLES20.GL_FLOAT, false, 0, quadTexCoords)
-            GLES20.glEnableVertexAttribArray(positionAttrib)
-            GLES20.glEnableVertexAttribArray(texCoordAttrib)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-            GLES20.glDisableVertexAttribArray(positionAttrib)
-            GLES20.glDisableVertexAttribArray(texCoordAttrib)
-            GLES20.glDepthMask(true)
-            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        }
-
-        private fun shader(type: Int, source: String): Int {
-            val id = GLES20.glCreateShader(type)
-            GLES20.glShaderSource(id, source)
-            GLES20.glCompileShader(id)
-            return id
-        }
-
-        companion object {
-            private val VERTEX = """
-                attribute vec4 a_Position;
-                attribute vec2 a_TexCoord;
-                varying vec2 v_TexCoord;
-                void main() {
-                    gl_Position = a_Position;
-                    v_TexCoord = a_TexCoord;
-                }
-            """.trimIndent()
-            private val FRAGMENT = """
-                #extension GL_OES_EGL_image_external : require
-                precision mediump float;
-                varying vec2 v_TexCoord;
-                uniform samplerExternalOES sTexture;
-                void main() {
-                    gl_FragColor = texture2D(sTexture, v_TexCoord);
-                }
-            """.trimIndent()
-
-            private fun floatBuffer(values: FloatArray): FloatBuffer =
-                ByteBuffer.allocateDirect(values.size * 4).order(ByteOrder.nativeOrder())
-                    .asFloatBuffer().apply { put(values); position(0) }
-        }
+        if (wanted == torchOn) return
+        runCatching {
+            s.configure(s.config.apply {
+                flashMode = if (wanted) Config.FlashMode.TORCH else Config.FlashMode.OFF
+            })
+            torchOn = wanted
+            torchOnAt = SystemClock.elapsedRealtime()
+            darkSince = 0L // give the torch a fresh chance before judging the light again
+        }.onFailure { flashAvailable = false }
     }
 
     companion object {
         private const val STATS_INTERVAL_MS = 125L
+        /** Gamma-space mean pixel intensity under which ARCore tracking gets unreliable. */
+        private const val DARK_INTENSITY = 0.12f
+        /** Darkness must last this long before the torch comes on (no flicker on shadows). */
+        private const val DARK_CONFIRM_MS = 1_000L
+        /** Time the exposure gets to adapt after the torch comes on. */
+        private const val TORCH_SETTLE_MS = 2_000L
     }
 }

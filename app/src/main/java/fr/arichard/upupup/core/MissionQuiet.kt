@@ -54,6 +54,9 @@ class MissionQuiet(windowsMs: LongArray = DEFAULT_WINDOWS_MS) {
         /** Quiet lease lengths: 30 s, then 20 s, 15 s, and finally 10 s for every later lease. */
         val DEFAULT_WINDOWS_MS: LongArray = longArrayOf(30_000L, 20_000L, 15_000L, 10_000L)
 
+        /** The ring screen's "59 +" timeout: silence lasts this long unless renewed. */
+        const val MANUAL_TIMEOUT_MS = 59_000L
+
         /** Whether vibration is wanted and the quiet lease is not active. */
         fun shouldVibrate(wanted: Boolean, quiet: MissionQuiet?): Boolean =
             wanted && quiet?.isQuiet != true

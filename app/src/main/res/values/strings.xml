@@ -98,7 +98,7 @@
     <string name="walk_unsupported">This phone doesn\'t support AR: Walk alarms will use Shake instead.</string>
     <string name="walk_fallback">Walk unavailable (%1$s): shake instead</string>
     <string name="walk_instruction">Get up and walk!</string>
-    <string name="walk_hint">Hold the phone up and point the camera ahead</string>
+    <string name="walk_hint">Hold your phone naturally, camera pointing at the floor</string>
     <string name="walk_debug">Debug</string>
     <string name="walk_debug_reset">Reset origin</string>
     <string name="walk_debug_simulate">+0.5 m (simulate)</string>
@@ -109,6 +109,10 @@
     <string name="walk_debug_segment">Segment threshold: %1$.2f m</string>
     <string name="walk_debug_speed">Max speed (jump filter): %1$.1f m/s</string>
     <string name="walk_debug_goal_reached">Goal reached: close debug to finish</string>
+    <string name="walk_warning_dark">Too dark to track: turn a light on</string>
+    <string name="walk_warning_lost">Tracking lost: keep the camera pointed at the floor</string>
+    <string name="walk_debug_torch">Torch: %1$s</string>
+    <string name="timeout_reset">Reset the silence timeout</string>
     <string name="mission_options">Options</string>
     <string name="mission_pick_hint">Pick what it takes to stop the alarm</string>
     <string name="phrase_count">Number of phrases</string>
@@ -170,7 +174,7 @@
     <string name="keypad_ok">OK</string>
     <string name="keypad_clear">C</string>
     <string name="snoozed_until">Snoozed until %1$s</string>
-    <string name="mission_quiet_hint">Sound and vibration paused — keep going or it rings again</string>
+    <string name="mission_quiet_hint">Sound and vibration paused — tap + before the countdown ends or it rings again</string>
 
     <!-- Timer -->
     <string name="timer_start">Start</string>
@@ -187,6 +191,7 @@
 
     <!-- Notifications -->
     <string name="alarm_channel">Ringing alarm</string>
+    <string name="alarm_channel_shown">Alarm ringing (screen open)</string>
     <string name="upcoming_channel">Upcoming alarm</string>
     <string name="alarm_notification_text">Alarm ringing — tap to open</string>
     <string name="upcoming_text">Rings in %1$d min · %2$s</string>
@@ -208,7 +213,7 @@
     <string name="swipe_snooze_setting">Swipe up to snooze</string>
     <string name="swipe_snooze_setting_summary">On the ring screen, snooze with an upward swipe instead of a button</string>
     <string name="mission_quiet_setting">Silence while doing the mission</string>
-    <string name="mission_quiet_setting_summary">Sound and vibration pause while you work and come back if you stop — sooner each time</string>
+    <string name="mission_quiet_setting_summary">Sound and vibration pause during the mission; tap + at the top right at least every 59 s to keep it quiet</string>
     <string name="auto_update">Automatic updates</string>
     <string name="auto_update_summary">Checks GitHub when the app opens (every 15 min at most), downloads on Wi-Fi</string>
     <string name="beta_updates">Early versions</string>

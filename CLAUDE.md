@@ -109,7 +109,7 @@ rebuild; stable users get it at their next daily check. To pull a bad stable rel
 | `core/UpdateManager.kt` + `ApkInstaller.kt` | GitHub-release self-update, stable or early-versions channel (PackageInstaller session, unknown-sources handling) |
 | `core/ReleaseNotes.kt` | Bundled per-version release notes and selection after updates |
 | `mission/ShakeDetector.kt`, `StepDetector.kt`, `MathMission.kt`, `MemoryMission.kt` | Mission engines |
-| `mission/WalkTracker.kt`, `ArWalkSession.kt`, `WalkTrailView.kt` | Walk mission (fork): ARCore camera pose -> horizontal distance (PATH odometer or NET), GL camera feed, debug trail map. Debug panel in `RingActivity` (thresholds saved in `Prefs.walkTuning`); while it is open the mission never completes. No camera permission / ARCore at ring time -> shake fallback |
+| `mission/WalkTracker.kt`, `ArWalkSession.kt`, `WalkTrailView.kt` | Walk mission (fork): ARCore camera pose -> horizontal distance (PATH odometer or NET), hidden 1px GL surface (no feed drawn), 30 fps smallest camera config, auto torch on low light (ambient intensity), "too dark" / "tracking lost" label, debug trail map. Debug panel in `RingActivity` (thresholds saved in `Prefs.walkTuning`); while it is open the mission never completes. No camera permission / ARCore at ring time -> shake fallback |
 | `core/SwitchState.kt` | The alarm switch's three positions (off / skip next ring / on) and its tap cycle |
 | `MainActivity.kt` | Bottom nav: Alarms (list + fixed 40dp next-ring banner) / Timer (preset +time buttons) / Stopwatch; switch tap cycle + snackbar undo; long-press menus; permission onboarding; 1s ticker |
 | `TriStateSwitch.kt` | Custom-drawn three-position switch on alarm cards (display only; the owner decides the next state) |
@@ -135,6 +135,12 @@ rebuild; stable users get it at their next daily check. To pull a bad stable rel
 - Theme: "comfy" warm cream (light) / candle-lit brown (dark); ring screen keeps a fixed
   dark gradient with `ring_accent` orange. Bottom nav icons+labels, accent when active.
 - Next-alarm banner: fixed 40dp single line.
+- Mission silence: a "59 +" button (top right, right of Walk's Debug) is the only thing that
+  renews the 59 s quiet lease (`MissionQuiet.MANUAL_TIMEOUT_MS`); mission activity no
+  longer does. At 0 the alarm rings again until it is pressed.
+- While the ring screen is resumed, the ringing notification is reposted on the silent
+  `alarm_shown` channel without full-screen intent (no heads-up over the screen); it goes
+  back to the full version on pause. It stays the foreground notification throughout.
 - Sound output: global setting, per-alarm override, effective output icon always shown
   on each alarm card.
 

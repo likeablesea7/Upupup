@@ -47,7 +47,6 @@ class RingActivity : AppCompatActivity() {
     private var missionActive = false
     private var missionScreenResumed = false
     private var started = false
-    private var lastMissionPingAt = 0L
 
     private var shakeDetector: ShakeDetector? = null
     private var stepDetector: StepDetector? = null
@@ -73,10 +72,20 @@ class RingActivity : AppCompatActivity() {
     private var walkDebugOpen = false
     private var walkGoalReached = false
     private var walkFinished = false
-    private var walkWholeMeters = 0
     private var walkStartedAt = 0L
     private var walkStats: ArWalkSession.FrameStats? = null
+    private var walkLostSince = 0L
     private var pendingWalkMeters = 0
+
+    /** Silence deadline (elapsedRealtime) shown by the "59 +" button; 0 = ringing. */
+    private var timeoutDeadline = 0L
+    private var timeoutButtonTint: android.content.res.ColorStateList? = null
+    private val timeoutTicker = object : Runnable {
+        override fun run() {
+            renderTimeout()
+            handler.postDelayed(this, TIMEOUT_TICK_MS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,6 +171,7 @@ class RingActivity : AppCompatActivity() {
             id = -1, hour = 0, minute = 0, mission = mission, missionLevel = level
         )
         startMission(mission, level)
+        if (mission != Mission.NONE) setupTimeoutButton()
         // No startSensors() here: onResume() follows immediately and registers them.
     }
 
@@ -208,22 +218,46 @@ class RingActivity : AppCompatActivity() {
         beginMission(alarm)
     }
 
-    // ---- Mission quiet: tell the service when the user is actively working ----
+    // ---- Mission quiet: the "59 +" button buys 59 s of silence, nothing else does ----
 
-    private fun reportMissionActivity(force: Boolean = false) {
+    private fun setupTimeoutButton() {
+        if (!fr.arichard.upupup.core.Prefs(this).missionQuiet) return
+        val button = binding.timeoutButton
+        timeoutButtonTint = button.backgroundTintList
+        button.visibility = View.VISIBLE
+        button.setOnClickListener { resetTimeout() }
+        resetTimeout()
+        handler.removeCallbacks(timeoutTicker)
+        handler.post(timeoutTicker)
+    }
+
+    /** Restarts the 59 s countdown and tells the service to stay quiet that long. */
+    private fun resetTimeout() {
+        timeoutDeadline = android.os.SystemClock.elapsedRealtime() +
+            fr.arichard.upupup.core.MissionQuiet.MANUAL_TIMEOUT_MS
+        renderTimeout()
         if (isPreview || !missionActive || !missionScreenResumed) return
         val alarm = ringingAlarm ?: return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!force && now - lastMissionPingAt < MISSION_PING_INTERVAL_MS) return
-        lastMissionPingAt = now
         AlarmService.missionActive(this, alarm.id)
+    }
+
+    private fun renderTimeout() {
+        val left = timeoutDeadline - android.os.SystemClock.elapsedRealtime()
+        val seconds = if (left <= 0) 0 else ((left + 999) / 1000).toInt()
+        binding.timeoutButton.text = seconds.toString()
+        // At 0 the alarm rings again: make the button the obvious thing to press.
+        binding.timeoutButton.backgroundTintList = if (seconds == 0) {
+            android.content.res.ColorStateList.valueOf(getColor(R.color.ring_accent))
+        } else {
+            timeoutButtonTint
+        }
     }
 
     private fun beginMission(alarm: fr.arichard.upupup.core.Alarm) {
         startMission(alarm.mission, alarm.missionLevel)
         missionActive = true
         startSensors()
-        reportMissionActivity(force = true)
+        setupTimeoutButton()
         if (fr.arichard.upupup.core.Prefs(this).missionQuiet) {
             Toast.makeText(this, R.string.mission_quiet_hint, Toast.LENGTH_SHORT).show()
         }
@@ -364,7 +398,6 @@ class RingActivity : AppCompatActivity() {
 
     private fun onCountEvent() {
         if (countLeft <= 0) return
-        reportMissionActivity()
         countLeft--
         binding.counterValue.text = countLeft.toString()
         blip() // haptic feedback so the shake/step registers even eyes-closed
@@ -409,6 +442,8 @@ class RingActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         missionScreenResumed = true
+        // The user is looking at the ring screen: no heads-up notification over it.
+        if (!isPreview) AlarmService.ringScreenVisible(this, true)
         startSensors()
     }
 
@@ -446,9 +481,11 @@ class RingActivity : AppCompatActivity() {
             walkResumed = false
         }
         if (missionActive && !isPreview) {
+            // Leaving the mission rings again at once; the countdown shows it.
             ringingAlarm?.let { AlarmService.missionLeft(this, it.id) }
-            lastMissionPingAt = 0L
+            timeoutDeadline = 0L
         }
+        if (!isPreview) AlarmService.ringScreenVisible(this, false)
         super.onPause()
     }
 
@@ -489,7 +526,6 @@ class RingActivity : AppCompatActivity() {
     }
 
     private fun onKey(key: String, difficulty: Int) {
-        reportMissionActivity()
         when (key) {
             getString(R.string.keypad_clear) -> mathInput.clear()
             getString(R.string.keypad_ok) -> {
@@ -523,7 +559,6 @@ class RingActivity : AppCompatActivity() {
         binding.typingInput.requestFocus()
         binding.typingInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable) {
-                reportMissionActivity()
                 if (normalize(s.toString()) == normalize(phrases[phrasesTyped])) {
                     phrasesTyped++
                     if (phrasesTyped >= phrases.size) {
@@ -584,7 +619,6 @@ class RingActivity : AppCompatActivity() {
         handler.postDelayed({
             binding.memoryStatus.text = getString(R.string.memory_repeat)
             memoryInputEnabled = true
-            reportMissionActivity()
         }, 700L * memorySequence.size + 500)
     }
 
@@ -595,7 +629,6 @@ class RingActivity : AppCompatActivity() {
 
     private fun onTileTapped(index: Int) {
         if (!memoryInputEnabled) return
-        reportMissionActivity()
         if (index == memorySequence[memoryPosition]) {
             flashTile(index, TILE_GOOD)
             memoryPosition++
@@ -644,7 +677,6 @@ class RingActivity : AppCompatActivity() {
         binding.walkCamera.visibility = View.VISIBLE
         binding.walkContainer.visibility = View.VISIBLE
         binding.walkDebugButton.visibility = View.VISIBLE
-        binding.progressFill.alpha = 0.35f
         setupWalkDebug()
         updateWalk()
     }
@@ -670,8 +702,8 @@ class RingActivity : AppCompatActivity() {
         binding.walkContainer.visibility = View.GONE
         binding.walkDebugButton.visibility = View.GONE
         binding.walkDebugPanel.visibility = View.GONE
+        binding.walkWarning.visibility = View.GONE
         walkDebugOpen = false
-        binding.progressFill.alpha = 1f
         Toast.makeText(this, getString(R.string.walk_fallback, reason), Toast.LENGTH_LONG).show()
         setupShake(WALK_FALLBACK_SHAKES)
     }
@@ -686,7 +718,32 @@ class RingActivity : AppCompatActivity() {
 
     private fun onWalkFrame(stats: ArWalkSession.FrameStats) {
         walkStats = stats
+        renderWalkWarning(stats)
         updateWalk()
+    }
+
+    /** Too dark (no torch, or the torch isn't enough) or tracking lost for a while. */
+    private fun renderWalkWarning(stats: ArWalkSession.FrameStats) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        walkLostSince = if (stats.tracking) 0L else walkLostSince.takeIf { it != 0L } ?: now
+        val message = when {
+            stats.tooDark -> getString(R.string.walk_warning_dark)
+            walkLostSince != 0L && now - walkLostSince >= WALK_LOST_WARNING_MS ->
+                getString(R.string.walk_warning_lost)
+            else -> null
+        }
+        binding.walkWarning.visibility = if (message == null) View.GONE else View.VISIBLE
+        if (message != null) binding.walkWarning.text = message
+    }
+
+    /** Longer pulse when the walk goal is reached. */
+    private fun finalBuzz() {
+        val vibrator = getSystemService(android.os.Vibrator::class.java) ?: return
+        vibrator.vibrate(
+            android.os.VibrationEffect.createOneShot(
+                300, android.os.VibrationEffect.DEFAULT_AMPLITUDE
+            )
+        )
     }
 
     /** Refreshes progress, completes the mission, and redraws the debug panel. */
@@ -703,12 +760,9 @@ class RingActivity : AppCompatActivity() {
             height = (binding.ringRoot.height * fraction).toInt()
         }
 
-        val whole = progress.toInt()
-        if (whole > walkWholeMeters) blip() // a buzz per metre, eyes-closed feedback
-        walkWholeMeters = whole
-        if (snap.tracking && snap.lastSpeedMps > MOVING_SPEED_MPS) reportMissionActivity()
-
-        walkGoalReached = progress >= walkGoal
+        val reached = progress >= walkGoal
+        if (reached && !walkGoalReached) finalBuzz() // one buzz, only for the goal
+        walkGoalReached = reached
         if (walkGoalReached && !walkDebugOpen) {
             finishWalk()
             return
@@ -743,7 +797,6 @@ class RingActivity : AppCompatActivity() {
         })
         binding.walkResetButton.setOnClickListener {
             walkTracker?.reset()
-            walkWholeMeters = 0
             updateWalk()
         }
         binding.walkSimulateButton.setOnClickListener {
@@ -756,6 +809,13 @@ class RingActivity : AppCompatActivity() {
             binding.walkLoseButton.text = getString(R.string.walk_debug_lose) +
                 if (session.simulateTrackingLoss) " ✓" else ""
         }
+        binding.walkTorchButton.setOnClickListener {
+            val session = walkSession ?: return@setOnClickListener
+            val modes = ArWalkSession.TorchMode.entries
+            session.torchMode = modes[(session.torchMode.ordinal + 1) % modes.size]
+            renderTorchButton()
+        }
+        renderTorchButton()
         binding.walkDefaultsButton.setOnClickListener { applyWalkTuning(WalkTuning()) }
         binding.walkForceButton.setOnClickListener { finishWalk() }
         walkTracker?.tuning?.let { applyWalkTuning(it) }
@@ -773,6 +833,16 @@ class RingActivity : AppCompatActivity() {
             binding.walkSpeedSeek.progress = ((tuning.maxSpeedMps - 0.5f) / 0.1f).toInt()
         }
         updateWalk()
+    }
+
+    private fun renderTorchButton() {
+        val mode = walkSession?.torchMode ?: ArWalkSession.TorchMode.AUTO
+        val state = when (walkStats?.torchOn) {
+            true -> " (on)"
+            false -> " (off)"
+            null -> ""
+        }
+        binding.walkTorchButton.text = getString(R.string.walk_debug_torch, mode.name + state)
     }
 
     private fun seekListener(onUserChange: (Int) -> Unit) =
@@ -805,8 +875,11 @@ class RingActivity : AppCompatActivity() {
             appendLine("tracking ${if (snap.tracking) "YES" else "NO"}  losses ${snap.trackingLosses}")
             if (stats != null) {
                 appendLine("AR ${stats.trackingState}  reason ${stats.failureReason}")
-                appendLine(String.format(f, "fps %.1f  features %d  planes %d",
-                    stats.fps, stats.featurePoints, stats.planes))
+                appendLine(String.format(f, "fps %.1f  features %d  cam %s",
+                    stats.fps, stats.featurePoints, stats.cameraConfig))
+                appendLine(String.format(f, "light %.3f  flash %s  torch %s  tooDark %s",
+                    stats.lightIntensity, if (stats.flashAvailable) "yes" else "no",
+                    if (stats.torchOn) "ON" else "off", stats.tooDark))
             } else {
                 appendLine("AR waiting for first frame…")
             }
@@ -816,6 +889,7 @@ class RingActivity : AppCompatActivity() {
             )
         }
         binding.walkTrail.update(snap, walkGoal)
+        renderTorchButton()
     }
 
     // ---- Plumbing ----
@@ -831,11 +905,11 @@ class RingActivity : AppCompatActivity() {
 
     companion object {
         private var instance: WeakReference<RingActivity>? = null
-        private const val MISSION_PING_INTERVAL_MS = 2_000L
         private const val REQUEST_CAMERA = 41
         private const val WALK_FALLBACK_SHAKES = 30
-        /** Above this the user counts as actively walking (keeps mission-quiet going). */
-        private const val MOVING_SPEED_MPS = 0.2f
+        /** Tracking lost this long before the ring screen says so. */
+        private const val WALK_LOST_WARNING_MS = 1_500L
+        private const val TIMEOUT_TICK_MS = 250L
 
         private val TILE_IDLE = Color.parseColor("#2E3560")
         private val TILE_SHOW = Color.parseColor("#FF8F2E")

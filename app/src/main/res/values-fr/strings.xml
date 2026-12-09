@@ -94,7 +94,7 @@
     <string name="walk_unsupported">Ce téléphone ne gère pas la RA : les alarmes Marche utiliseront Secouer.</string>
     <string name="walk_fallback">Marche indisponible (%1$s) : secouez à la place</string>
     <string name="walk_instruction">Levez-vous et marchez !</string>
-    <string name="walk_hint">Tenez le téléphone devant vous, caméra vers l\'avant</string>
+    <string name="walk_hint">Tenez le téléphone normalement, caméra vers le sol</string>
     <string name="walk_debug">Débogage</string>
     <string name="walk_debug_reset">Réinitialiser l\'origine</string>
     <string name="walk_debug_simulate">+0,5 m (simuler)</string>
@@ -105,6 +105,10 @@
     <string name="walk_debug_segment">Seuil de segment : %1$.2f m</string>
     <string name="walk_debug_speed">Vitesse max (filtre de sauts) : %1$.1f m/s</string>
     <string name="walk_debug_goal_reached">Objectif atteint : fermez le débogage pour terminer</string>
+    <string name="walk_warning_dark">Trop sombre pour suivre : allumez la lumière</string>
+    <string name="walk_warning_lost">Suivi perdu : gardez la caméra vers le sol</string>
+    <string name="walk_debug_torch">Lampe : %1$s</string>
+    <string name="timeout_reset">Relancer le délai de silence</string>
     <string name="mission_options">Options</string>
     <string name="mission_pick_hint">Choisissez ce qu\'il faudra faire pour arrêter l\'alarme</string>
     <string name="phrase_count">Nombre de phrases</string>
@@ -165,7 +169,7 @@
     <string name="keypad_ok">OK</string>
     <string name="keypad_clear">C</string>
     <string name="snoozed_until">Rappel à %1$s</string>
-    <string name="mission_quiet_hint">Son et vibration coupés — continuez, sinon l’alarme reprend</string>
+    <string name="mission_quiet_hint">Son et vibration coupés — touchez + avant la fin du compte à rebours, sinon l’alarme reprend</string>
 
     <string name="timer_start">Démarrer</string>
     <string name="timer_cancel">Annuler</string>
@@ -180,6 +184,7 @@
     <string name="timer_notification_text">Sonne à %1$s</string>
 
     <string name="alarm_channel">Alarme en cours</string>
+    <string name="alarm_channel_shown">Alarme en cours (écran ouvert)</string>
     <string name="upcoming_channel">Prochaine alarme</string>
     <string name="alarm_notification_text">Alarme — appuyez pour ouvrir</string>
     <string name="upcoming_text">Sonne dans %1$d min · %2$s</string>
@@ -199,7 +204,7 @@
     <string name="swipe_snooze_setting">Rappel par balayage vers le haut</string>
     <string name="swipe_snooze_setting_summary">Sur l\'écran d\'alarme, balayez vers le haut au lieu d\'appuyer sur un bouton</string>
     <string name="mission_quiet_setting">Silence pendant la mission</string>
-    <string name="mission_quiet_setting_summary">Le son et la vibration se coupent pendant la mission et reprennent si vous vous arrêtez — de plus en plus vite</string>
+    <string name="mission_quiet_setting_summary">Le son et la vibration se coupent pendant la mission ; touchez + en haut à droite toutes les 59 s pour garder le silence</string>
     <string name="auto_update">Mises à jour automatiques</string>
     <string name="auto_update_summary">Vérifie GitHub à l\'ouverture (15 min max) et télécharge en Wi-Fi</string>
     <string name="beta_updates">Versions en avant-première</string>

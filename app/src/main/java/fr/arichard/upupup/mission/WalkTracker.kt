@@ -189,7 +189,7 @@ class WalkTracker(tuning: WalkTuning = WalkTuning()) {
         private const val MAX_TRAIL_POINTS = 600
 
         /** Selectable goals in the editor, in metres. */
-        val DISTANCES = listOf(1, 3, 5, 10)
+        val DISTANCES = listOf(1, 2, 3, 5)
         const val DEFAULT_DISTANCE = 3
     }
 }
