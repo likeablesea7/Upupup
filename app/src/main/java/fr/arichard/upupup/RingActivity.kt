@@ -24,6 +24,10 @@ import fr.arichard.upupup.mission.MathMission
 import fr.arichard.upupup.mission.MemoryMission
 import fr.arichard.upupup.mission.ShakeDetector
 import fr.arichard.upupup.mission.StepDetector
+import fr.arichard.upupup.mission.ArWalkSession
+import fr.arichard.upupup.mission.WalkMode
+import fr.arichard.upupup.mission.WalkTracker
+import fr.arichard.upupup.mission.WalkTuning
 import java.lang.ref.WeakReference
 
 /**
@@ -61,6 +65,18 @@ class RingActivity : AppCompatActivity() {
     private var memoryPosition = 0
     private var memoryInputEnabled = false
     private val memoryTiles = mutableListOf<Button>()
+
+    private var walkTracker: WalkTracker? = null
+    private var walkSession: ArWalkSession? = null
+    private var walkResumed = false
+    private var walkGoal = 0f
+    private var walkDebugOpen = false
+    private var walkGoalReached = false
+    private var walkFinished = false
+    private var walkWholeMeters = 0
+    private var walkStartedAt = 0L
+    private var walkStats: ArWalkSession.FrameStats? = null
+    private var pendingWalkMeters = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,7 +142,7 @@ class RingActivity : AppCompatActivity() {
         Mission.SHAKE -> R.drawable.ic_mission_shake
         Mission.MATH -> R.drawable.ic_mission_math
         Mission.TYPING -> R.drawable.ic_mission_typing
-        Mission.STEPS -> R.drawable.ic_mission_steps
+        Mission.STEPS, Mission.WALK -> R.drawable.ic_mission_steps
         Mission.MEMORY, Mission.NONE -> R.drawable.ic_mission_memory
     }
 
@@ -220,6 +236,7 @@ class RingActivity : AppCompatActivity() {
             Mission.TYPING -> setupTyping(level.coerceIn(1, 3))
             Mission.STEPS -> setupSteps(level.coerceAtLeast(10))
             Mission.MEMORY -> setupMemory(level.coerceIn(1, 3))
+            Mission.WALK -> setupWalk(level.coerceAtLeast(1))
             Mission.NONE -> Unit
         }
     }
@@ -291,7 +308,8 @@ class RingActivity : AppCompatActivity() {
 
     /** Feeds every touch to the snooze fling detector without stealing it from views. */
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        snoozeGestureDetector?.onTouchEvent(ev)
+        // Scrolling the walk debug panel must never count as a snooze swipe.
+        if (!walkDebugOpen) snoozeGestureDetector?.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -405,6 +423,17 @@ class RingActivity : AppCompatActivity() {
                 shakeDetector?.start(sensors)
             }
         }
+        walkSession?.let { session ->
+            if (walkResumed) return@let
+            try {
+                session.resume()
+                walkResumed = true
+            } catch (e: Exception) {
+                // Camera busy or AR failure: never soften the alarm, shake instead.
+                walkFallback(e.javaClass.simpleName)
+                shakeDetector?.start(sensors)
+            }
+        }
     }
 
     override fun onPause() {
@@ -412,6 +441,10 @@ class RingActivity : AppCompatActivity() {
         val sensors = getSystemService(SensorManager::class.java)
         shakeDetector?.stop(sensors)
         stepDetector?.stop(sensors)
+        if (walkResumed) {
+            walkSession?.pause()
+            walkResumed = false
+        }
         if (missionActive && !isPreview) {
             ringingAlarm?.let { AlarmService.missionLeft(this, it.id) }
             lastMissionPingAt = 0L
@@ -578,10 +611,218 @@ class RingActivity : AppCompatActivity() {
         }
     }
 
+    // ---- Walk mission (ARCore camera tracking + debug panel) ----
+
+    private fun setupWalk(meters: Int) {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            if (isPreview) {
+                // A test run can still ask; a real ring can't wait for a dialog.
+                pendingWalkMeters = meters
+                requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQUEST_CAMERA)
+            } else {
+                walkFallback("no camera permission")
+            }
+            return
+        }
+        val tracker = WalkTracker(fr.arichard.upupup.core.Prefs(this).walkTuning)
+        val session = ArWalkSession(this, binding.walkCamera, tracker) { stats ->
+            runOnUiThread { onWalkFrame(stats) }
+        }
+        try {
+            session.create()
+        } catch (e: Throwable) {
+            walkFallback(e.javaClass.simpleName)
+            return
+        }
+        walkTracker = tracker
+        walkSession = session
+        walkGoal = meters.toFloat()
+        walkStartedAt = android.os.SystemClock.elapsedRealtime()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        binding.walkCamera.visibility = View.VISIBLE
+        binding.walkContainer.visibility = View.VISIBLE
+        binding.walkDebugButton.visibility = View.VISIBLE
+        binding.progressFill.alpha = 0.35f
+        setupWalkDebug()
+        updateWalk()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CAMERA || pendingWalkMeters == 0) return
+        val meters = pendingWalkMeters
+        pendingWalkMeters = 0
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            setupWalk(meters) // onResume, which follows the dialog, starts the AR session
+        } else {
+            walkFallback("no camera permission")
+        }
+    }
+
+    /** AR unusable at ring time: the shake mission takes over (never "just stop"). */
+    private fun walkFallback(reason: String) {
+        closeWalkSession()
+        binding.walkCamera.visibility = View.GONE
+        binding.walkContainer.visibility = View.GONE
+        binding.walkDebugButton.visibility = View.GONE
+        binding.walkDebugPanel.visibility = View.GONE
+        walkDebugOpen = false
+        binding.progressFill.alpha = 1f
+        Toast.makeText(this, getString(R.string.walk_fallback, reason), Toast.LENGTH_LONG).show()
+        setupShake(WALK_FALLBACK_SHAKES)
+    }
+
+    private fun closeWalkSession() {
+        val session = walkSession ?: return
+        walkSession = null
+        if (walkResumed) session.pause()
+        walkResumed = false
+        session.close()
+    }
+
+    private fun onWalkFrame(stats: ArWalkSession.FrameStats) {
+        walkStats = stats
+        updateWalk()
+    }
+
+    /** Refreshes progress, completes the mission, and redraws the debug panel. */
+    private fun updateWalk() {
+        val tracker = walkTracker ?: return
+        if (walkFinished) return
+        val snap = tracker.snapshot()
+        val progress = snap.progressMeters
+        val left = (walkGoal - progress).coerceAtLeast(0f)
+        binding.walkValue.text = String.format(java.util.Locale.getDefault(), "%.1f m", left)
+
+        val fraction = (progress / walkGoal).coerceIn(0f, 1f)
+        binding.progressFill.layoutParams = binding.progressFill.layoutParams.apply {
+            height = (binding.ringRoot.height * fraction).toInt()
+        }
+
+        val whole = progress.toInt()
+        if (whole > walkWholeMeters) blip() // a buzz per metre, eyes-closed feedback
+        walkWholeMeters = whole
+        if (snap.tracking && snap.lastSpeedMps > MOVING_SPEED_MPS) reportMissionActivity()
+
+        walkGoalReached = progress >= walkGoal
+        if (walkGoalReached && !walkDebugOpen) {
+            finishWalk()
+            return
+        }
+        if (walkDebugOpen) renderWalkDebug(snap)
+    }
+
+    private fun finishWalk() {
+        if (walkFinished) return
+        walkFinished = true
+        closeWalkSession()
+        stopAlarm()
+    }
+
+    private fun setupWalkDebug() {
+        binding.walkDebugButton.setOnClickListener {
+            walkDebugOpen = !walkDebugOpen
+            binding.walkDebugPanel.visibility = if (walkDebugOpen) View.VISIBLE else View.GONE
+            // Closing the panel with the goal already met completes the mission.
+            updateWalk()
+        }
+        binding.walkModeButton.setOnClickListener {
+            val tuning = walkTracker?.tuning ?: return@setOnClickListener
+            val next = if (tuning.mode == WalkMode.PATH) WalkMode.NET else WalkMode.PATH
+            applyWalkTuning(tuning.copy(mode = next))
+        }
+        binding.walkSegmentSeek.setOnSeekBarChangeListener(seekListener { p ->
+            walkTracker?.tuning?.let { applyWalkTuning(it.copy(segmentMeters = 0.1f + p * 0.05f), false) }
+        })
+        binding.walkSpeedSeek.setOnSeekBarChangeListener(seekListener { p ->
+            walkTracker?.tuning?.let { applyWalkTuning(it.copy(maxSpeedMps = 0.5f + p * 0.1f), false) }
+        })
+        binding.walkResetButton.setOnClickListener {
+            walkTracker?.reset()
+            walkWholeMeters = 0
+            updateWalk()
+        }
+        binding.walkSimulateButton.setOnClickListener {
+            walkTracker?.simulate(0.5f)
+            updateWalk()
+        }
+        binding.walkLoseButton.setOnClickListener {
+            val session = walkSession ?: return@setOnClickListener
+            session.simulateTrackingLoss = !session.simulateTrackingLoss
+            binding.walkLoseButton.text = getString(R.string.walk_debug_lose) +
+                if (session.simulateTrackingLoss) " ✓" else ""
+        }
+        binding.walkDefaultsButton.setOnClickListener { applyWalkTuning(WalkTuning()) }
+        binding.walkForceButton.setOnClickListener { finishWalk() }
+        walkTracker?.tuning?.let { applyWalkTuning(it) }
+    }
+
+    /** Applies and saves new thresholds; [syncSliders] false while a slider is dragged. */
+    private fun applyWalkTuning(tuning: WalkTuning, syncSliders: Boolean = true) {
+        walkTracker?.tuning = tuning
+        fr.arichard.upupup.core.Prefs(this).walkTuning = tuning
+        binding.walkModeButton.text = getString(R.string.walk_debug_mode, tuning.mode.name)
+        binding.walkSegmentLabel.text = getString(R.string.walk_debug_segment, tuning.segmentMeters)
+        binding.walkSpeedLabel.text = getString(R.string.walk_debug_speed, tuning.maxSpeedMps)
+        if (syncSliders) {
+            binding.walkSegmentSeek.progress = ((tuning.segmentMeters - 0.1f) / 0.05f).toInt()
+            binding.walkSpeedSeek.progress = ((tuning.maxSpeedMps - 0.5f) / 0.1f).toInt()
+        }
+        updateWalk()
+    }
+
+    private fun seekListener(onUserChange: (Int) -> Unit) =
+        object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(
+                seekBar: android.widget.SeekBar, progress: Int, fromUser: Boolean
+            ) {
+                if (fromUser) onUserChange(progress)
+            }
+
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar) = Unit
+        }
+
+    private fun renderWalkDebug(snap: WalkTracker.Snapshot) {
+        val stats = walkStats
+        val seconds = (android.os.SystemClock.elapsedRealtime() - walkStartedAt) / 1000
+        val pos = snap.position
+        val f = java.util.Locale.US
+        binding.walkDebugStatus.visibility = if (walkGoalReached) View.VISIBLE else View.GONE
+        binding.walkDebugText.text = buildString {
+            appendLine(String.format(f, "GOAL %.1f m  progress %.2f m  [%s]  t=%ds",
+                walkGoal, snap.progressMeters, snap.tuning.mode, seconds))
+            appendLine(String.format(f, "path %.2f | net %.2f | maxNet %.2f | sim %.1f",
+                snap.pathMeters, snap.netMeters, snap.maxNetMeters, snap.simulatedMeters))
+            appendLine(String.format(f, "pending %.2f / seg %.2f m   segments %d",
+                snap.pendingMeters, snap.tuning.segmentMeters, snap.segments))
+            appendLine(String.format(f, "speed %.2f m/s (max %.1f)  jumps rejected %d",
+                snap.lastSpeedMps, snap.tuning.maxSpeedMps, snap.rejectedJumps))
+            appendLine("tracking ${if (snap.tracking) "YES" else "NO"}  losses ${snap.trackingLosses}")
+            if (stats != null) {
+                appendLine("AR ${stats.trackingState}  reason ${stats.failureReason}")
+                appendLine(String.format(f, "fps %.1f  features %d  planes %d",
+                    stats.fps, stats.featurePoints, stats.planes))
+            } else {
+                appendLine("AR waiting for first frame…")
+            }
+            append(
+                if (pos == null) "pos —"
+                else String.format(f, "pos x %.2f  y %.2f  z %.2f", pos[0], pos[1], pos[2])
+            )
+        }
+        binding.walkTrail.update(snap, walkGoal)
+    }
+
     // ---- Plumbing ----
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        closeWalkSession()
         swipeHelperAnimator?.cancel()
         swipeHelperAnimator = null
         if (instance?.get() === this) instance = null
@@ -591,6 +832,10 @@ class RingActivity : AppCompatActivity() {
     companion object {
         private var instance: WeakReference<RingActivity>? = null
         private const val MISSION_PING_INTERVAL_MS = 2_000L
+        private const val REQUEST_CAMERA = 41
+        private const val WALK_FALLBACK_SHAKES = 30
+        /** Above this the user counts as actively walking (keeps mission-quiet going). */
+        private const val MOVING_SPEED_MPS = 0.2f
 
         private val TILE_IDLE = Color.parseColor("#2E3560")
         private val TILE_SHOW = Color.parseColor("#FF8F2E")

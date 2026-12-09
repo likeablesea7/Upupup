@@ -109,6 +109,7 @@ rebuild; stable users get it at their next daily check. To pull a bad stable rel
 | `core/UpdateManager.kt` + `ApkInstaller.kt` | GitHub-release self-update, stable or early-versions channel (PackageInstaller session, unknown-sources handling) |
 | `core/ReleaseNotes.kt` | Bundled per-version release notes and selection after updates |
 | `mission/ShakeDetector.kt`, `StepDetector.kt`, `MathMission.kt`, `MemoryMission.kt` | Mission engines |
+| `mission/WalkTracker.kt`, `ArWalkSession.kt`, `WalkTrailView.kt` | Walk mission (fork): ARCore camera pose -> horizontal distance (PATH odometer or NET), GL camera feed, debug trail map. Debug panel in `RingActivity` (thresholds saved in `Prefs.walkTuning`); while it is open the mission never completes. No camera permission / ARCore at ring time -> shake fallback |
 | `core/SwitchState.kt` | The alarm switch's three positions (off / skip next ring / on) and its tap cycle |
 | `MainActivity.kt` | Bottom nav: Alarms (list + fixed 40dp next-ring banner) / Timer (preset +time buttons) / Stopwatch; switch tap cycle + snackbar undo; long-press menus; permission onboarding; 1s ticker |
 | `TriStateSwitch.kt` | Custom-drawn three-position switch on alarm cards (display only; the owner decides the next state) |

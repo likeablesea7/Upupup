@@ -7,6 +7,13 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_ring">
 
+    <!-- Walk mission: AR camera feed (ARCore needs a GL surface to track) -->
+    <android.opengl.GLSurfaceView
+        android:id="@+id/walk_camera"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <!-- Rises from the bottom as the shake/step count progresses -->
     <View
         android:id="@+id/progress_fill"
@@ -79,6 +86,48 @@
                 android:textColor="@color/ring_accent"
                 android:textSize="88sp"
                 tools:text="15" />
+        </LinearLayout>
+
+        <!-- Walk mission (AR distance) -->
+        <LinearLayout
+            android:id="@+id/walk_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:shadowColor="#000000"
+                android:shadowRadius="6"
+                android:text="@string/walk_instruction"
+                android:textColor="@android:color/white"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/walk_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:fontFamily="sans-serif-thin"
+                android:shadowColor="#000000"
+                android:shadowRadius="8"
+                android:textColor="@color/ring_accent"
+                android:textSize="72sp"
+                tools:text="2.4 m" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:shadowColor="#000000"
+                android:shadowRadius="6"
+                android:text="@string/walk_hint"
+                android:textColor="@android:color/white"
+                android:textSize="14sp" />
         </LinearLayout>
 
         <!-- Math mission -->
@@ -273,4 +322,153 @@
                 android:thumb="@drawable/slider_thumb" />
         </FrameLayout>
     </LinearLayout>
+    <!-- Walk mission debug: toggle button (top right) and tuning panel -->
+    <ScrollView
+        android:id="@+id/walk_debug_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginTop="64dp"
+        android:background="#D9000000"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:id="@+id/walk_debug_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/ring_accent"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                android:text="@string/walk_debug_goal_reached" />
+
+            <TextView
+                android:id="@+id/walk_debug_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:textColor="@android:color/white"
+                android:textSize="11sp" />
+
+            <fr.arichard.upupup.mission.WalkTrailView
+                android:id="@+id/walk_trail"
+                android:layout_width="match_parent"
+                android:layout_height="170dp"
+                android:layout_marginTop="8dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/walk_mode_button"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/walk_segment_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="@android:color/white"
+                android:textSize="12sp" />
+
+            <SeekBar
+                android:id="@+id/walk_segment_seek"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="38" />
+
+            <TextView
+                android:id="@+id/walk_speed_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@android:color/white"
+                android:textSize="12sp" />
+
+            <SeekBar
+                android:id="@+id/walk_speed_seek"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="95" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/walk_reset_button"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/walk_debug_reset"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/walk_simulate_button"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/walk_debug_simulate"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/walk_lose_button"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/walk_debug_lose"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/walk_defaults_button"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/walk_debug_defaults"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/walk_force_button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:backgroundTint="#E53935"
+                android:text="@string/walk_debug_force"
+                android:textColor="@android:color/white" />
+        </LinearLayout>
+    </ScrollView>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/walk_debug_button"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="12dp"
+        android:text="@string/walk_debug"
+        android:visibility="gone" />
+
 </FrameLayout>

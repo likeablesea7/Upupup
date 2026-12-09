@@ -11,6 +11,26 @@ class Prefs(context: Context) {
     private val prefs =
         context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    /** Walk-mission thresholds, tuned live from the mission's debug panel. */
+    var walkTuning: fr.arichard.upupup.mission.WalkTuning
+        get() {
+            val defaults = fr.arichard.upupup.mission.WalkTuning()
+            return fr.arichard.upupup.mission.WalkTuning(
+                mode = runCatching {
+                    fr.arichard.upupup.mission.WalkMode.valueOf(
+                        prefs.getString("walk_mode", null) ?: ""
+                    )
+                }.getOrDefault(defaults.mode),
+                segmentMeters = prefs.getFloat("walk_segment_m", defaults.segmentMeters),
+                maxSpeedMps = prefs.getFloat("walk_max_speed", defaults.maxSpeedMps),
+            )
+        }
+        set(value) = prefs.edit()
+            .putString("walk_mode", value.mode.name)
+            .putFloat("walk_segment_m", value.segmentMeters)
+            .putFloat("walk_max_speed", value.maxSpeedMps)
+            .apply()
+
     var autoUpdate: Boolean
         get() = prefs.getBoolean("auto_update", true)
         set(value) = prefs.edit().putBoolean("auto_update", value).apply()

@@ -198,7 +198,7 @@ class AlarmEditActivity : AppCompatActivity() {
                     )
                     MenuAction(missionName(picked)) {
                         draft = picked
-                        if (picked.mission == Mission.STEPS) requestActivityRecognitionIfNeeded()
+                        requestMissionPermissions(picked.mission)
                         updateValues()
                     }
                 }
@@ -508,6 +508,7 @@ class AlarmEditActivity : AppCompatActivity() {
         MissionChoice(Mission.TYPING, R.drawable.ic_mission_typing, R.string.mission_typing),
         MissionChoice(Mission.STEPS, R.drawable.ic_mission_steps, R.string.mission_steps),
         MissionChoice(Mission.MEMORY, R.drawable.ic_mission_memory, R.string.mission_memory),
+        MissionChoice(Mission.WALK, R.drawable.ic_mission_steps, R.string.mission_walk),
     )
 
     /** Selectable difficulty/amount per mission: value → chip label. */
@@ -515,6 +516,7 @@ class AlarmEditActivity : AppCompatActivity() {
         Mission.NONE -> emptyList()
         Mission.SHAKE -> listOf(10, 20, 30, 50, 100).map { it to "$it" }
         Mission.STEPS -> listOf(10, 20, 30, 50).map { it to "$it" }
+        Mission.WALK -> fr.arichard.upupup.mission.WalkTracker.DISTANCES.map { it to "$it m" }
         Mission.TYPING -> listOf(1, 2, 3).map { it to "$it" }
         Mission.MATH, Mission.MEMORY -> listOf(
             1 to getString(R.string.math_easy),
@@ -527,6 +529,7 @@ class AlarmEditActivity : AppCompatActivity() {
         Mission.NONE -> 0
         Mission.SHAKE -> 30
         Mission.STEPS -> 20
+        Mission.WALK -> fr.arichard.upupup.mission.WalkTracker.DEFAULT_DISTANCE
         Mission.TYPING -> 1
         Mission.MATH, Mission.MEMORY -> 2
     }
@@ -631,11 +634,45 @@ class AlarmEditActivity : AppCompatActivity() {
 
         sheet.missionOk.setOnClickListener {
             draft = draft.copy(mission = selected, missionLevel = level)
-            if (selected == Mission.STEPS) requestActivityRecognitionIfNeeded()
+            requestMissionPermissions(selected)
             updateValues()
             dialog.dismiss()
         }
         dialog.show()
+    }
+
+    /** Asks now for what a mission will need at ring time, when nobody can grant it. */
+    private fun requestMissionPermissions(mission: Mission) {
+        when (mission) {
+            Mission.STEPS -> requestActivityRecognitionIfNeeded()
+            Mission.WALK -> prepareWalkMission()
+            else -> Unit
+        }
+    }
+
+    /**
+     * The walk mission needs the camera permission and Google Play Services for AR
+     * (ARCore). Without either, the alarm falls back to the shake mission when it rings.
+     */
+    private fun prepareWalkMission() {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            Toast.makeText(this, R.string.walk_camera_permission, Toast.LENGTH_LONG).show()
+            androidx.core.app.ActivityCompat.requestPermissions(
+                this, arrayOf(android.Manifest.permission.CAMERA), 3
+            )
+        }
+        val arCore = com.google.ar.core.ArCoreApk.getInstance()
+        val availability = arCore.checkAvailability(this)
+        when {
+            availability == com.google.ar.core.ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD ||
+                availability == com.google.ar.core.ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED ->
+                runCatching { arCore.requestInstall(this, true) }
+            availability == com.google.ar.core.ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE ->
+                Toast.makeText(this, R.string.walk_unsupported, Toast.LENGTH_LONG).show()
+            else -> Unit
+        }
     }
 
     /** The steps mission needs the activity-recognition runtime permission on Android 10+. */
@@ -832,6 +869,7 @@ class AlarmEditActivity : AppCompatActivity() {
         )
         Mission.TYPING -> getString(R.string.mission_typing_desc, alarm.missionLevel)
         Mission.STEPS -> getString(R.string.mission_steps_desc, alarm.missionLevel)
+        Mission.WALK -> getString(R.string.mission_walk_desc, alarm.missionLevel)
         Mission.MEMORY -> getString(
             R.string.mission_memory_desc, AlarmAdapter.mathLevelName(this, alarm.missionLevel)
         )

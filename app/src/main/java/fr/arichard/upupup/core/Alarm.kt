@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.util.Calendar
 
 /** Wake-up mission required to stop the alarm. */
-enum class Mission { NONE, SHAKE, MATH, TYPING, STEPS, MEMORY }
+enum class Mission { NONE, SHAKE, MATH, TYPING, STEPS, MEMORY, WALK }
 
 /**
  * Where the alarm sound is routed. [DEFAULT] means "follow the app-wide setting";
@@ -44,7 +44,7 @@ data class Alarm(
     /** Max snoozes per ring; 0 = unlimited. */
     val maxSnoozes: Int = 0,
     val mission: Mission = Mission.NONE,
-    /** SHAKE/STEPS: count. MATH/MEMORY: difficulty 1..3. TYPING: phrase count. */
+    /** SHAKE/STEPS: count. MATH/MEMORY: difficulty 1..3. TYPING: phrase count. WALK: metres. */
     val missionLevel: Int = 0,
     val output: Output = Output.DEFAULT,
     /** Action run after the alarm is stopped. */

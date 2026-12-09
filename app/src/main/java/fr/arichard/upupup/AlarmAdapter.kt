@@ -124,6 +124,9 @@ class AlarmAdapter(
                         R.string.mission_memory_desc, mathLevelName(context, alarm.missionLevel)
                     )
                 )
+                Mission.WALK -> parts.add(
+                    context.getString(R.string.mission_walk_desc, alarm.missionLevel)
+                )
                 Mission.NONE -> Unit
             }
             binding.alarmDetails.text = parts.joinToString(" · ")
@@ -150,6 +153,7 @@ class AlarmAdapter(
                     Mission.TYPING -> R.drawable.ic_mission_typing
                     Mission.STEPS -> R.drawable.ic_mission_steps
                     Mission.MEMORY -> R.drawable.ic_mission_memory
+                    Mission.WALK -> R.drawable.ic_mission_steps
                     Mission.NONE -> R.drawable.ic_mission_none
                 }
             )
