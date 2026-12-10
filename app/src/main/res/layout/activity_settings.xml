@@ -38,6 +38,21 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/row_app_theme"
+        style="@style/OptionRow">
+
+        <TextView
+            style="@style/OptionTitle"
+            android:drawableStart="@drawable/ic_alarm"
+            android:text="@string/app_theme" />
+
+        <TextView
+            android:id="@+id/app_theme_value"
+            style="@style/OptionValue"
+            tools:text="Classic" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/row_time_picker"
         style="@style/OptionRow">
 

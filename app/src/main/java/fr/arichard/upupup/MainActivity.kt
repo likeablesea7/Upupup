@@ -130,6 +130,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (UpupupApp.themeOutdated(this)) {
+            recreate() // the app theme was changed in Settings
+            return
+        }
         RingActivity.openIfRinging(this)
         refreshAlarms()
         updateTimerViews()

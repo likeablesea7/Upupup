@@ -207,6 +207,9 @@
     <string name="time_picker_style">Time picker style</string>
     <string name="time_picker_wheel">Wheels</string>
     <string name="time_picker_clock">Clock</string>
+    <string name="app_theme">App theme</string>
+    <string name="app_theme_classic">Classic (cream &amp; orange)</string>
+    <string name="app_theme_sage">Sage (green &amp; blue)</string>
     <string name="pre_alarm_setting">Notify before alarm</string>
     <string name="pre_alarm_off">Off</string>
     <string name="pre_alarm_before">%1$d min before</string>

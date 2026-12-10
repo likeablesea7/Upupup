@@ -5,6 +5,9 @@ import android.content.Context
 /** How the alarm time is picked in the editor. */
 enum class TimePickerMode { WHEEL, CLOCK }
 
+/** App colour scheme (main screens only; the ring screen keeps its own). */
+enum class AppTheme { CLASSIC, SAGE }
+
 /** App-level settings. */
 class Prefs(context: Context) {
 
@@ -51,6 +54,13 @@ class Prefs(context: Context) {
             TimePickerMode.valueOf(prefs.getString("time_picker_mode", null) ?: "")
         }.getOrDefault(TimePickerMode.WHEEL)
         set(value) = prefs.edit().putString("time_picker_mode", value.name).apply()
+
+    /** Colour scheme of the main screens. */
+    var appTheme: AppTheme
+        get() = runCatching {
+            AppTheme.valueOf(prefs.getString("app_theme", null) ?: "")
+        }.getOrDefault(AppTheme.CLASSIC)
+        set(value) = prefs.edit().putString("app_theme", value.name).apply()
 
     /** Snooze gesture on the ring screen: swipe up (default) or a tap button. */
     var swipeToSnooze: Boolean

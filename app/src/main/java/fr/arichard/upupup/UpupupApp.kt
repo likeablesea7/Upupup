@@ -3,6 +3,9 @@ package fr.arichard.upupup
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import fr.arichard.upupup.core.AppTheme
+import fr.arichard.upupup.core.Prefs
+import java.util.WeakHashMap
 import fr.arichard.upupup.core.TickingNotifications
 
 /**
@@ -35,9 +38,30 @@ class UpupupApp : Application(), Application.ActivityLifecycleCallbacks {
         }
     }
 
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+    /**
+     * Runs inside the activity's super.onCreate(), before its setContentView(): the
+     * chosen colour scheme is layered onto the theme there. The ring screen keeps its own.
+     */
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        if (activity is RingActivity) return
+        val theme = Prefs(activity).appTheme
+        if (theme == AppTheme.SAGE) {
+            activity.theme.applyStyle(R.style.ThemeOverlay_Upupup_Sage, true)
+        }
+        appliedThemes[activity] = theme
+    }
     override fun onActivityResumed(activity: Activity) = Unit
     override fun onActivityPaused(activity: Activity) = Unit
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
+
+    companion object {
+        private val appliedThemes = WeakHashMap<Activity, AppTheme>()
+
+        /** True when the app theme changed since [activity] was created: recreate it. */
+        fun themeOutdated(activity: Activity): Boolean {
+            val applied = appliedThemes[activity] ?: return false
+            return applied != Prefs(activity).appTheme
+        }
+    }
 }

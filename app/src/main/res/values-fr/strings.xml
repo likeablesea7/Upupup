@@ -198,6 +198,9 @@
     <string name="time_picker_style">Style du sélecteur d\'heure</string>
     <string name="time_picker_wheel">Molettes</string>
     <string name="time_picker_clock">Horloge</string>
+    <string name="app_theme">Thème de l\'app</string>
+    <string name="app_theme_classic">Classique (crème et orange)</string>
+    <string name="app_theme_sage">Sauge (vert et bleu)</string>
     <string name="pre_alarm_setting">Notifier avant l\'alarme</string>
     <string name="pre_alarm_off">Désactivé</string>
     <string name="pre_alarm_before">%1$d min avant</string>

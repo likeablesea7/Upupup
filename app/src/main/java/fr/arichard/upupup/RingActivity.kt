@@ -660,7 +660,10 @@ class RingActivity : AppCompatActivity() {
             return
         }
         val tracker = WalkTracker(fr.arichard.upupup.core.Prefs(this).walkTuning)
-        val session = ArWalkSession(this, binding.walkCamera, tracker) { stats ->
+        val session = ArWalkSession(
+            this, binding.walkCamera, tracker,
+            onError = { reason -> runOnUiThread { if (walkSession != null) walkFallback(reason) } },
+        ) { stats ->
             runOnUiThread { onWalkFrame(stats) }
         }
         try {

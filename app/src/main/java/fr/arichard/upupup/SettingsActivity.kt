@@ -57,6 +57,7 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        setupAppThemeRow(prefs)
         setupTimePickerRow(prefs)
         setupPreAlarmRow(prefs)
 
@@ -145,6 +146,36 @@ class SettingsActivity : AppCompatActivity() {
             .setMessage(text)
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    private fun setupAppThemeRow(prefs: Prefs) {
+        val themes = fr.arichard.upupup.core.AppTheme.entries
+        fun label(theme: fr.arichard.upupup.core.AppTheme) = getString(
+            if (theme == fr.arichard.upupup.core.AppTheme.SAGE) R.string.app_theme_sage
+            else R.string.app_theme_classic
+        )
+        fun apply(theme: fr.arichard.upupup.core.AppTheme) {
+            if (theme == prefs.appTheme) return
+            prefs.appTheme = theme
+            recreate() // the main screen catches up when it resumes
+        }
+        binding.appThemeValue.text = label(prefs.appTheme)
+        binding.rowAppTheme.setLongPressMenu {
+            val default = fr.arichard.upupup.core.AppTheme.CLASSIC
+            resetAction(prefs.appTheme != default) { apply(default) }
+        }
+        binding.rowAppTheme.setOnClickListener {
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.app_theme)
+                .setSingleChoiceItems(
+                    themes.map { label(it) }.toTypedArray(),
+                    themes.indexOf(prefs.appTheme)
+                ) { dialog, which ->
+                    dialog.dismiss()
+                    apply(themes[which])
+                }
+                .show()
+        }
     }
 
     private fun setupTimePickerRow(prefs: Prefs) {

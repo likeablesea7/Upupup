@@ -28,4 +28,27 @@
         <item name="colorPrimary">#FF8F2E</item>
         <item name="colorOnPrimary">#3A1D00</item>
     </style>
+
+    <!-- "Sage" app theme (Settings > App theme): green/blue accent on cool washed surfaces.
+         Applied on top of Theme.Upupup by UpupupApp; never on the ring screen. -->
+    <style name="ThemeOverlay.Upupup.Sage" parent="">
+        <item name="colorPrimary">@color/sage_primary</item>
+        <item name="colorOnPrimary">@color/sage_on_primary</item>
+        <item name="colorPrimaryContainer">@color/sage_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/sage_on_primary_container</item>
+        <item name="colorSecondary">@color/sage_secondary</item>
+        <item name="android:colorBackground">@color/sage_surface_light</item>
+        <item name="android:windowBackground">@color/sage_surface_light</item>
+        <item name="colorSurface">@color/sage_surface_light</item>
+        <item name="colorSurfaceContainerLowest">@color/sage_surface_container_lowest_light</item>
+        <item name="colorSurfaceContainerLow">@color/sage_surface_container_low_light</item>
+        <item name="colorSurfaceContainer">@color/sage_surface_container_light</item>
+        <item name="colorSurfaceContainerHigh">@color/sage_surface_container_high_light</item>
+        <item name="colorSurfaceContainerHighest">@color/sage_surface_container_highest_light</item>
+        <item name="colorOnSurface">@color/sage_on_surface_light</item>
+        <item name="colorOnSurfaceVariant">@color/sage_on_surface_variant_light</item>
+        <item name="android:statusBarColor">@color/sage_surface_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
 </resources>

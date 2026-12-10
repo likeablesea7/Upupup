@@ -38,4 +38,32 @@
     <color name="ring_accent">#FF8F2E</color>
     <!-- Translucent fill that rises with shake/step progress -->
     <color name="ring_fill">#4DFF8F2E</color>
+    <!-- "Sage" app theme: green/blue accent (matches the launcher icon) -->
+    <color name="sage_primary">#2A8C6C</color>
+    <color name="sage_on_primary">#FFFFFF</color>
+    <color name="sage_primary_container">#CBEFE1</color>
+    <color name="sage_on_primary_container">#06362A</color>
+    <color name="sage_secondary">#3A8DB3</color>
+    <color name="sage_surface_light">#F0F6F3</color>
+    <color name="sage_surface_container_lowest_light">#FAFDFB</color>
+    <color name="sage_surface_container_low_light">#E8F1EC</color>
+    <color name="sage_surface_container_light">#E0EBE5</color>
+    <color name="sage_surface_container_high_light">#D8E5DE</color>
+    <color name="sage_surface_container_highest_light">#CFDFD7</color>
+    <color name="sage_on_surface_light">#24342E</color>
+    <color name="sage_on_surface_variant_light">#4E635A</color>
+    <color name="sage_primary_dark">#7EDCB8</color>
+    <color name="sage_on_primary_dark">#003828</color>
+    <color name="sage_primary_container_dark">#1C5A46</color>
+    <color name="sage_on_primary_container_dark">#B6F2DA</color>
+    <color name="sage_secondary_dark">#8ACBEA</color>
+    <color name="sage_surface_dark">#131B19</color>
+    <color name="sage_surface_container_lowest_dark">#0D1412</color>
+    <color name="sage_surface_container_low_dark">#19231F</color>
+    <color name="sage_surface_container_dark">#1E2925</color>
+    <color name="sage_surface_container_high_dark">#27332F</color>
+    <color name="sage_surface_container_highest_dark">#313E39</color>
+    <color name="sage_on_surface_dark">#DCE8E2</color>
+    <color name="sage_on_surface_variant_dark">#A8BAB1</color>
+
 </resources>
